@@ -7,6 +7,9 @@ that `SWTORWrapper.exe` loads with `LoadLibraryA` once the game process appears.
 **Exactly what the patch does and how it works, with the disassembly, the measurements and
 what it deliberately does not touch: [HOW-IT-WORKS.md](HOW-IT-WORKS.md).**
 
+Maintaining it — build, tests, release process, what to do when the game patches, and how
+to re-find a patch site: [AGENTS.md](AGENTS.md).
+
 ## Jobs
 
 Each job can be switched off in `SWTORFix.ini`, placed **beside the DLL**:
@@ -114,6 +117,15 @@ Output is `SWTORFix.dll`. Drop it beside `SWTORWrapper.exe` — the wrapper load
 it by name from its own directory.
 
 ## Verifying an install
+
+Two tools, in increasing order of effort.
+
+`tools/find_sites.py` needs no Windows and no game: it applies the DLL's own gates to a
+client binary on disk and reports whether each job would install, and at which RVA.
+
+```
+python tools/find_sites.py "C:\Games\Star Wars - The Old Republic\swtor\retailclient\swtor.exe"
+```
 
 `tools/verify_install.py` launches a client, injects the DLL into it exactly the way the
 wrapper does, and reads the patched bytes back out of the live process:
