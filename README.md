@@ -132,14 +132,14 @@ wrapper does, and reads the patched bytes back out of the live process:
 
 ```
 python tools/verify_install.py --exe "C:\Games\Star Wars - The Old Republic\swtor\retailclient\swtor.exe" --dll x64\Release\SWTORFix.dll
-python tools/verify_install.py --exe "...\swtor_RC2.exe" --dll ... --motion-rva 0x60B9C0 --log-rva 0x5380B0
+python tools/verify_install.py --exe "...\swtor_RC2.exe" --dll ... --motion-rva 0x60EB60 --log-rva 0x53A3F9
 ```
 
 ```
   [PASS] LoadLibraryA in target returned a module handle - 0xFA610000
   [PASS] target module base - 0x7ff6bda00000
-  [PASS] TeleportSnap hook at RVA 0x604F20 - bytes e953b2febf
-  [PASS] LogFlush interval at RVA 0x530A52 - 1.000 s
+  [PASS] TeleportSnap hook at RVA 0x607FE0 - bytes e99381febf
+  [PASS] LogFlush interval at RVA 0x532C8B - 1.000 s
 ```
 
 `--expect-none` inverts the last two checks, for a binary the DLL is supposed to refuse.
@@ -162,15 +162,17 @@ That means the DLL is not tied to one build. Verified:
 | `swtor.exe` `0x6AC6A73E` | 2026-10-07 | RVA `0x604F20` | RVA `0x530A52` | known RVAs |
 | `swtor.exe` `0x6AF60939` | 2026-11-12 | RVA `0x604F20` | RVA `0x530A52` | known RVAs (byte-identical to the above at both sites) |
 | `swtor_RC2.exe` | 2026-11-12 | RVA `0x60B9C0` | RVA `0x5380B0` | scan |
+| `swtor.exe` `0x6B1B5A10` | 2026-12-11 | RVA `0x607FE0` | RVA `0x532C8B` | known RVAs (8.0; flush timer moved to `+0xC`) |
+| `swtor_RC2.exe` `0x6B1B5E06` | 2026-12-11 | RVA `0x60EB60` | RVA `0x53A3F9` | scan (8.0) |
 
 Each job logs one line to `OutputDebugString` when it installs, starting with the client's PE
 build stamp, so the first thing to check after a game patch is which binary the DLL is in:
 
 ```
-[SWTORFix] client build stamp 6AF60939, image 0x21D8000 bytes
+[SWTORFix] client build stamp 6B1B5A10, image 0x21DD000 bytes
 [SWTORFix] BlockDisplayChanges installed
-[SWTORFix] LogFlush set to 1.000 s at RVA 0x530A52 (known RVA)
-[SWTORFix] TeleportSnap installed at RVA 0x604F20 (known RVA), threshold 10 units/s
+[SWTORFix] LogFlush set to 1.000 s at RVA 0x532C8B (known RVA)
+[SWTORFix] TeleportSnap installed at RVA 0x607FE0 (known RVA), threshold 10 units/s
 ```
 
 A refused job says why — `prologue absent or ambiguous`, `layout check failed on

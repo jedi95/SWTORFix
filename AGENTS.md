@@ -42,10 +42,10 @@ These are load-bearing. A change that violates one is a regression even if the g
    flushing only. If a proposed job would alter, delay or add network traffic, or affect
    range checks / ability legality, it is out of scope — that line is what makes the
    project defensible to the game's developers, and HOW-IT-WORKS.md promises it.
-7. **Hook at the real entry.** `0x604F20` is `push rbx; sub rsp,0x50`. `0x604F22` is the
-   second instruction; hooking there leaves `rsp` 8 bytes out of alignment and faults on
-   the first aligned SSE spill. Function entries are preceded by `0xCC` padding — check
-   backwards before trusting an address.
+7. **Hook at the real entry.** The entry starts `push rbx; sub rsp,0x50` (`0x607FE0` in
+   the 8.0 `swtor.exe`). Hooking from the second instruction leaves `rsp` 8 bytes out of
+   alignment and faults on the first aligned SSE spill. Function entries are preceded by
+   `0xCC` padding — check backwards before trusting an address.
 8. **Anything that reads game memory is inside `__try/__except`.** A malformed object must
    never take the client down; fall through and call the original.
 9. **Format strings are code.** The client installs a null-write stub as its CRT
@@ -109,7 +109,7 @@ client patch before touching anything.
 
 ```
 python tools/verify_install.py --exe "...\retailclient\swtor.exe" --dll "x64\Release\SWTORFix.dll"
-python tools/verify_install.py --exe "...\retailclient\swtor_RC2.exe" --dll ... --motion-rva 0x60BAE0 --log-rva 0x5381D0
+python tools/verify_install.py --exe "...\retailclient\swtor_RC2.exe" --dll ... --motion-rva 0x60EB60 --log-rva 0x53A3F9
 ```
 
 It launches the client suspended, injects it exactly the way the wrapper does, reads the
@@ -119,10 +119,10 @@ for a binary the DLL is supposed to refuse.
 **3. In game, via DebugView.** The install log is the acceptance signal:
 
 ```
-[SWTORFix] client build stamp 6AFCF055, image 0x21D8000 bytes
+[SWTORFix] client build stamp 6B1B5A10, image 0x21DD000 bytes
 [SWTORFix] BlockDisplayChanges installed
-[SWTORFix] LogFlush set to 1.000 s at RVA 0x530A52 (known RVA)
-[SWTORFix] TeleportSnap installed at RVA 0x604F20 (known RVA), threshold 10 units/s
+[SWTORFix] LogFlush set to 1.000 s at RVA 0x532C8B (known RVA)
+[SWTORFix] TeleportSnap installed at RVA 0x607FE0 (known RVA), threshold 10 units/s
 ```
 
 Note the **stamp first** — it identifies the binary the DLL landed in. A line that says
@@ -203,6 +203,8 @@ Measured with `tools/find_sites.py` on the files as shipped; `swtor.exe` stamps 
 | `swtor_RC2.exe` | — | 2026-11-12 | `0x60B9C0` | `0x5380B0` | scan |
 | `swtor.exe` | `0x6AFCF055` | 2026-11-18 | `0x604F20` | `0x530A52` | known RVA (byte-identical) |
 | `swtor_RC2.exe` | `0x6AFD0B74` | 2026-11-18 | `0x60BAE0` | `0x5381D0` | scan |
+| `swtor.exe` | `0x6B1B5A10` | 2026-12-11 | `0x607FE0` | `0x532C8B` | known RVA (8.0; LogFlush timer moved to `+0xC`) |
+| `swtor_RC2.exe` | `0x6B1B5E06` | 2026-12-11 | `0x60EB60` | `0x53A3F9` | scan (8.0) |
 
 Add a row whenever a build is verified. A "scan" row records the location on that build, not
 a constant to paste into the source.
@@ -215,7 +217,8 @@ a constant to paste into the source.
   of charges were caught mid-arc. The threshold is tunable via `[teleport] MinVelocity`
   (clamped 1–50) precisely so this never needs a rebuild to re-tune.
 - **`LogFlush` patches the reset immediate, not the timer.** The client flushes on a
-  countdown whose reset constant *is* the interval (`mov dword [rbx+8], 3.0f`). Nothing is
+  countdown whose reset constant *is* the interval (`mov dword [rbx+0xC], 3.0f` in 8.0; it
+  was `[rbx+8]` before 8.0). Nothing is
   added, removed or reordered; the CRT's own 4096-byte flush is untouched. `3000` restores
   stock behaviour without disabling the job.
 - **The layout check matters more than the prologue.** A build that moves the budget or

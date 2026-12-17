@@ -144,30 +144,36 @@ runs unmodified and writes the position itself, exactly as it always does.
 ## Job: LogFlush
 
 The client flushes its combat log on a countdown rather than on every write. The timer lives in
-a small global (`DAT_141bae060`):
+a small global (`DAT_141bae060` in older builds):
 
 ```
 +0x00  FILE*  file
-+0x08  float  flush_timer        seconds remaining
++0x08  byte   enabled flag for the second (10 s) timer
++0x0C  float  flush_timer        seconds remaining   (was +0x08 before 8.0)
++0x10  float  second timer       seconds remaining   (untouched)
 ```
 
-The main loop decrements it by the frame delta and, when it expires, flushes and resets it:
+The main loop decrements it by the frame delta and, when it expires, flushes and resets it
+(SWTOR 8.0 `swtor.exe`):
 
 ```asm
-140530a2d  movss   xmm0, [rbx+8]            ; timer
-140530a32  subss   xmm0, [frame delta]
-140530a3a  movss   [rbx+8], xmm0
-140530a3f  comiss  xmm6, xmm0
-140530a42  jb      skip                     ; still counting down
-140530a4c  call    [fflush]
-140530a52  mov     dword ptr [rbx+8], 3.0f  ; reset
+140532c72  movss   xmm0, [rbx+0xC]          ; timer
+140532c77  subss   xmm0, xmm6               ; minus frame delta
+140532c7b  movss   [rbx+0xC], xmm0
+140532c80  comiss  xmm7, xmm0
+140532c83  jb      skip                     ; still counting down
+140532c85  call    [fflush]
+140532c8b  mov     dword ptr [rbx+0xC], 3.0f  ; reset
 ```
 
 The reset constant **is** the interval, and it is a plain float immediate:
 
 ```
-c7 43 08 00 00 40 40        mov dword ptr [rbx+8], 3.0f
+c7 43 0c 00 00 40 40        mov dword ptr [rbx+0xC], 3.0f
 ```
+
+(SWTOR 8.0 moved the timer field from `+0x08` to `+0x0C`; the old instruction was
+`c7 43 08 00 00 40 40` at RVA `0x530A52`.)
 
 Changing only those four immediate bytes changes how often the log reaches disk. The default in
 `SWTORFix.ini` is 1000 ms, i.e. the immediate becomes `1.0f` (`00 00 80 3f`).
@@ -176,7 +182,7 @@ Nothing is lost either way — the data is in the file's buffer regardless, and 
 flushes when its 4096-byte buffer fills. This only reduces the worst-case delay before something
 parsing the log live can see an event, from about 3 seconds to about 1.
 
-The patch checks the full 7-byte instruction at RVA `0x530A52`, falls back to a scan for a
+The patch checks the full 7-byte instruction at RVA `0x532C8B`, falls back to a scan for a
 single unique match, refuses on absent or ambiguous matches, and reads the value back after
 writing it.
 
@@ -209,7 +215,7 @@ changes no display state and is a no-op unless the client asks to change the mod
 **Three gates, all fail-closed.** Before attaching, the hook has to satisfy every one of these;
 if any fails, the game runs completely unpatched:
 
-1. **The known RVA.** Compare the first 16 bytes at `0x604F20` against a known-good copy:
+1. **The known RVA.** Compare the first 16 bytes at `0x607FE0` against a known-good copy:
 
    ```
    40 53 48 83 ec 50 f7 81 f8 02 00 00 00 00 01 00
@@ -217,8 +223,8 @@ if any fails, the game runs completely unpatched:
 
 2. **A unique scan, if the RVA moved.** The same 16 bytes, searched over the executable
    section, accepted only if they occur exactly once. This is what carries the DLL onto a
-   client that was re-linked without changing the function — the DX12 client puts it at
-   `0x60B9C0`.
+   client that was re-linked without changing the function — the 8.0 DX12 client puts it at
+   `0x60EB60`.
 
 3. **The field layout.** Every offset the hook reads must still appear in the function body,
    matched as the instruction that reads it:
@@ -239,11 +245,11 @@ if any fails, the game runs completely unpatched:
 reaches the hook with an unexpected layout, the read faults, the handler swallows it, and the
 original function is called untouched.
 
-**The entry point matters.** The function starts at RVA `0x604F20`. `0x604F22` is the *second*
-instruction (`sub rsp, 0x50`); the first is `push rbx`. Hooking at `0x604F22` skips the push,
-leaves the stack 8 bytes out of alignment, and the first aligned SSE spill faults immediately.
-This is recorded here because it is the exact mistake that produced a client crash during
-development.
+**The entry point matters.** In the 8.0 `swtor.exe` the function starts at RVA `0x607FE0`
+(older builds: `0x604F20`). The first instruction is `push rbx`; the next is `sub rsp, 0x50`.
+Hooking from the second instruction skips the push, leaves the stack 8 bytes out of
+alignment, and the first aligned SSE spill faults immediately. This is recorded here because
+it is the exact mistake that produced a client crash during development.
 
 ## Measured result
 
@@ -268,6 +274,8 @@ The DLL is not tied to one client build. Verified against these binaries:
 | `swtor.exe` | `0x6AC6A73E` | 2026-10-07 | `0x604F20` | `0x530A52` |
 | `swtor.exe` | `0x6AF60939` | 2026-11-12 | `0x604F20` | `0x530A52` |
 | `swtor_RC2.exe` | — | 2026-11-12 | `0x60B9C0` | `0x5380B0` |
+| `swtor.exe` | `0x6B1B5A10` | 2026-12-11 | `0x607FE0` | `0x532C8B` |
+| `swtor_RC2.exe` | `0x6B1B5E06` | 2026-12-11 | `0x60EB60` | `0x53A3F9` |
 
 The 2026-11-12 build of `swtor.exe` is byte-identical to the 2026-10-07 build at both patch
 sites: the whole motion function `0x604F20–0x605093` compares equal, and the log-flush

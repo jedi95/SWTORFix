@@ -59,7 +59,8 @@ Practical rules that were learned the hard way:
 
 ## The motion integrator (`TeleportSnap`)
 
-Signature: `void FUN_140604f20(actor, float dt)` — `rcx` is the actor, `xmm1` is the frame
+Signature: `void FUN_140607fe0(actor, float dt)` in the 8.0 `swtor.exe` (older builds:
+`FUN_140604f20`) — `rcx` is the actor, `xmm1` is the frame
 delta. Body:
 
 ```
@@ -103,25 +104,28 @@ The client flushes its combat log on a countdown held in a small global:
 
 ```
 +0x00  FILE*  file
-+0x08  float  flush_timer
++0x08  byte   enabled flag for the second (10 s) timer       (8.0 layout)
++0x0C  float  flush_timer        seconds remaining           (was +0x08 before 8.0)
++0x10  float  second timer       seconds remaining           (untouched)
 ```
 
 The main loop decrements it by the frame delta; on expiry it calls `fflush` and resets the
-timer with a plain float immediate:
+timer with a plain float immediate. In SWTOR 8.0 (`swtor.exe` RVA `0x532C8B`):
 
 ```
-c7 43 08 00 00 40 40     mov dword ptr [rbx+8], 3.0f
+c7 43 0c 00 00 40 40     mov dword ptr [rbx+0xc], 3.0f
 ```
 
-The immediate is the only thing patched — four bytes at instruction offset +3, `00 00 80 3f`
-for 1.0 s. Instruction length and encoding are unchanged. Nothing is added, removed or
-reordered, and the CRT still flushes on its own when its 4096-byte buffer fills; this only
-cuts worst-case latency for a live parser from ~3 s to ~1 s.
+Before 8.0 the timer lived at `+0x08` and the instruction was `c7 43 08 00 00 40 40` at RVA
+`0x530A52`. The immediate is the only thing patched — four bytes at instruction offset +3,
+`00 00 80 3f` for 1.0 s. Instruction length and encoding are unchanged. Nothing is added,
+removed or reordered, and the CRT still flushes on its own when its 4096-byte buffer fills;
+this only cuts worst-case latency for a live parser from ~3 s to ~1 s.
 
-To re-find it: search for the 7-byte instruction. It must be unique in `.text`; if a future
-build compiles the reset differently, look for the surrounding shape (`subss` / `comiss` /
-`call [fflush]` / store of a float constant) and confirm the immediate is read by the frame
-loop, not by an unrelated timer.
+To re-find it: search for the 7-byte instruction (or the `[rbx+0xc]` variant after a struct
+layout change). It must be unique in `.text`; if a future build compiles the reset
+differently, look for the surrounding shape (`subss` / `comiss` / `call [fflush]` / store of a
+float constant) and confirm the immediate is read by the frame loop, not by an unrelated timer.
 
 ## Why the threshold is 10 units/s
 
