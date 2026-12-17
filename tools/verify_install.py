@@ -102,8 +102,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--exe", required=True, help="game binary to launch")
     ap.add_argument("--dll", required=True, help="SWTORFix.dll to inject")
-    ap.add_argument("--motion-rva", type=lambda s: int(s, 0), default=0x604F20)
-    ap.add_argument("--log-rva", type=lambda s: int(s, 0), default=0x530A52)
+    ap.add_argument("--motion-rva", type=lambda s: int(s, 0), default=0x607FE0)
+    ap.add_argument("--log-rva", type=lambda s: int(s, 0), default=0x532C8B)
     ap.add_argument("--flush-seconds", type=float, default=1.0)
     ap.add_argument("--expect-none", action="store_true",
                     help="the DLL should refuse to install on this binary")

@@ -20,6 +20,8 @@
 //
 //     0x6AC6A73E   2026-10-07   300,None    both patch sites at the RVAs below
 //     0x6AF60939   2026-11-12   minor patch both patch sites byte-identical
+//     0x6B1B5A10   2026-12-11   8.0         swtor.exe: TeleportSnap at 0x607FE0, LogFlush at 0x532C8B (+0xC)
+//     0x6B1B5E06   2026-12-11   8.0         swtor_RC2.exe: both sites found by unique scan
 //
 // The install log prints the stamp of whatever client the DLL is loaded into,
 // so a new build can be identified from DebugView without dumping the exe.
@@ -222,25 +224,28 @@ void InstallBlockDisplayChanges()
 // ---------------------------------------------------------------------------
 // Job: LogFlush
 //
-// The combat log is written to a FILE* held in a small global (DAT_141bae060):
+// The combat log is written to a FILE* held in a small global (DAT_141bae060
+// in older builds):
 //
 //     +0x00  FILE*  file
-//     +0x08  float  flush_timer        seconds remaining
+//     +0x08  byte   enabled flag for the second (10 s) timer
+//     +0x0C  float  flush_timer        seconds remaining   (was +0x08 before 8.0)
+//     +0x10  float  second timer       seconds remaining   (untouched)
 //
 // The main loop decrements the timer by the frame delta and, when it expires,
-// flushes and resets it:
+// flushes and resets it (SWTOR 8.0 swtor.exe):
 //
-//     140530a2d  movss   xmm0, [rbx+8]            ; timer
-//     140530a32  subss   xmm0, [frame delta]
-//     140530a3a  movss   [rbx+8], xmm0
-//     140530a3f  comiss  xmm6, xmm0
-//     140530a42  jb      skip                     ; still counting down
-//     140530a4c  call    [fflush]
-//     140530a52  mov     dword ptr [rbx+8], 3.0f  ; <-- the reset constant
+//     140532c72  movss   xmm0, [rbx+0xC]          ; timer
+//     140532c77  subss   xmm0, xmm6               ; minus frame delta
+//     140532c7b  movss   [rbx+0xC], xmm0
+//     140532c80  comiss  xmm7, xmm0
+//     140532c83  jb      skip                     ; still counting down
+//     140532c85  call    [fflush]
+//     140532c8b  mov     dword ptr [rbx+0xC], 3.0f  ; <-- the reset constant
 //
 // The reset constant *is* the interval, and it is a plain float immediate:
 //
-//     c7 43 08 00 00 40 40        mov dword ptr [rbx+8], 3.0f
+//     c7 43 0c 00 00 40 40        mov dword ptr [rbx+0xC], 3.0f
 //
 // Changing only the four immediate bytes changes how often the log is flushed.
 // The instruction length and encoding are untouched, and the CRT still flushes
@@ -251,10 +256,10 @@ void InstallBlockDisplayChanges()
 // RVA, falls back to a scan for a unique match, refuses on absent or ambiguous
 // matches, and reads the value back afterwards.
 // ---------------------------------------------------------------------------
-const uintptr_t RVA_LOG_FLUSH = 0x530A52;
+const uintptr_t RVA_LOG_FLUSH = 0x532C8B;
 
 const unsigned char LOG_FLUSH_INSN[7] = {
-    0xC7, 0x43, 0x08, 0x00, 0x00, 0x40, 0x40    // mov dword ptr [rbx+8], 3.0f
+    0xC7, 0x43, 0x0C, 0x00, 0x00, 0x40, 0x40    // mov dword ptr [rbx+0xC], 3.0f
 };
 
 const size_t LOG_FLUSH_IMM = 3;                 // float immediate inside the instruction
@@ -339,9 +344,9 @@ void InstallLogFlush()
 // velocities this hook consumes the whole budget in one frame, so the motion
 // lands on its endpoint instead of being abandoned mid-way.
 //
-// The entry point is 0x604F20. 0x604F22 is the second instruction; hooking there
-// skips the push rbx and leaves the stack misaligned, which faults on the first
-// aligned SSE spill.
+// The entry point starts with push rbx; hooking from the second instruction
+// skips it and leaves the stack misaligned, which faults on the first aligned
+// SSE spill.
 //
 // Installing is gated on three things, and any failure leaves the client
 // untouched:
@@ -353,7 +358,7 @@ void InstallLogFlush()
 // kept the prologue would otherwise install and feed the hook a budget or
 // velocity read from the wrong place.
 // ---------------------------------------------------------------------------
-const uintptr_t RVA_MOTION = 0x604F20;
+const uintptr_t RVA_MOTION = 0x607FE0;
 
 const unsigned char MOTION_PROLOGUE[16] = {
     0x40, 0x53,                             // push rbx

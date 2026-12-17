@@ -26,7 +26,7 @@ import sys
 # Keep these in sync with the DLL. They are duplicated deliberately: this tool
 # has to be independent of the build, or it cannot audit it.
 
-RVA_MOTION = 0x604F20
+RVA_MOTION = 0x607FE0
 MOTION_PROLOGUE = bytes([
     0x40, 0x53,                                   # push rbx
     0x48, 0x83, 0xEC, 0x50,                       # sub  rsp,0x50
@@ -56,8 +56,8 @@ MOTION_LAYOUT = [
 ]
 MOTION_LAYOUT_WINDOW = 0x100
 
-RVA_LOG_FLUSH = 0x530A52
-LOG_FLUSH_INSN = bytes([0xC7, 0x43, 0x08, 0x00, 0x00, 0x40, 0x40])  # mov dword [rbx+8], 3.0f
+RVA_LOG_FLUSH = 0x532C8B
+LOG_FLUSH_INSN = bytes([0xC7, 0x43, 0x0C, 0x00, 0x00, 0x40, 0x40])  # mov dword [rbx+0xC], 3.0f (8.0 layout)
 LOG_FLUSH_IMM = 3
 
 
